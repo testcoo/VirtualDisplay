@@ -23,6 +23,7 @@ import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -30,8 +31,7 @@ import androidx.lifecycle.lifecycleScope
 import com.ynk.virtualdisplay.MyApplication
 import com.ynk.virtualdisplay.R
 import com.ynk.virtualdisplay.data.repository.IDisplayRepository
-import com.ynk.virtualdisplay.data.model.AppInfo
-import com.ynk.virtualdisplay.data.repository.RecentAppHelper
+import com.ynk.virtualdisplay.ui.components.AppSelectionDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -575,44 +575,24 @@ class DisplayActivity : ComponentActivity() {
     }
 
     private fun showAppSelectionDialog() {
-        val pm = packageManager
-        lifecycleScope.launch(Dispatchers.IO) {
-            val recentPkgs = RecentAppHelper.getRecentApps(this@DisplayActivity)
-            val installedApps = pm.getInstalledApplications(android.content.pm.PackageManager.GET_META_DATA)
-            val allApps = installedApps
-                .filter { info -> (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0) || (pm.getLaunchIntentForPackage(info.packageName) != null) }
-                .map { info -> AppInfo(info.loadLabel(pm).toString(), info.packageName) }
-
-            val recentList = mutableListOf<AppInfo>()
-            recentPkgs.forEach { pkg ->
-                val app = allApps.find { it.packageName == pkg }
-                if (app != null) {
-                    recentList.add(app)
+        val displayId = remoteDisplayId ?: return
+        val composeView = ComposeView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        rootLayout.addView(composeView)
+        composeView.setContent {
+            AppSelectionDialog(
+                onDismiss = { rootLayout.removeView(composeView) },
+                onAppSelected = { app ->
+                    rootLayout.removeView(composeView)
+                    lifecycleScope.launch {
+                        repository.launchApp(app.packageName, displayId)
+                    }
                 }
-            }
-            val otherList = allApps.filter { it.packageName !in recentPkgs }.sortedBy { it.name }
-            val sortedAppList = recentList + otherList
-            
-            kotlinx.coroutines.withContext(Dispatchers.Main) {
-                val names = sortedAppList.map { app ->
-                    if (app.packageName in recentPkgs) {
-                        "${app.name} (最近)"
-                    } else {
-                        app.name
-                    }
-                }.toTypedArray()
-                android.app.AlertDialog.Builder(this@DisplayActivity)
-                    .setTitle("选择要在该屏幕启动的应用")
-                    .setItems(names) { dialog, which ->
-                        val selectedApp = sortedAppList[which]
-                        val displayId = remoteDisplayId ?: return@setItems
-                        lifecycleScope.launch {
-                            repository.launchApp(selectedApp.packageName, displayId)
-                        }
-                    }
-                    .setNegativeButton("取消", null)
-                    .show()
-            }
+            )
         }
     }
 

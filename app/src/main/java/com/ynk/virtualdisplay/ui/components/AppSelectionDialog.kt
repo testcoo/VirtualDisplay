@@ -27,6 +27,7 @@ fun AppSelectionDialog(onDismiss: () -> Unit, onAppSelected: (AppInfo) -> Unit) 
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var recentPkgs by remember { mutableStateOf<List<String>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -53,6 +54,16 @@ fun AppSelectionDialog(onDismiss: () -> Unit, onAppSelected: (AppInfo) -> Unit) 
         }
     }
 
+    val query = searchQuery.trim()
+    val filteredApps = if (query.isEmpty()) {
+        apps
+    } else {
+        apps.filter {
+            it.name.contains(query, ignoreCase = true) ||
+                it.packageName.contains(query, ignoreCase = true)
+        }
+    }
+
     Dialog(onDismissRequest = onDismiss) {
         Card(
             modifier = Modifier.fillMaxWidth().fillMaxHeight(0.8f),
@@ -60,29 +71,53 @@ fun AppSelectionDialog(onDismiss: () -> Unit, onAppSelected: (AppInfo) -> Unit) 
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(text = "Select App to Launch", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(16.dp))
-                if (isLoading) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("搜索应用名称或包名") }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
                     }
-                } else {
-                    LazyColumn {
-                        items(apps) { app ->
-                            val isRecent = remember(recentPkgs, app.packageName) { app.packageName in recentPkgs }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onAppSelected(app) }
-                                    .padding(vertical = 12.dp)
-                            ) {
-                                Text(text = app.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    text = if (isRecent) "${app.packageName} • 最近启动" else app.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (isRecent) MaterialTheme.colorScheme.primary else Color.Gray
-                                )
+                    filteredApps.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (apps.isEmpty()) "No apps found" else "未找到匹配的应用")
+                        }
+                    }
+                    else -> {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
+                            items(filteredApps) { app ->
+                                val isRecent = remember(recentPkgs, app.packageName) {
+                                    app.packageName in recentPkgs
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onAppSelected(app) }
+                                        .padding(vertical = 12.dp)
+                                ) {
+                                    Text(text = app.name, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        text = if (isRecent) "${app.packageName} • 最近启动" else app.packageName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isRecent) MaterialTheme.colorScheme.primary else Color.Gray
+                                    )
+                                }
+                                HorizontalDivider()
                             }
-                            HorizontalDivider()
                         }
                     }
                 }
