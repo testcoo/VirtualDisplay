@@ -12,7 +12,7 @@ interface IDisplayService {
      * @param displayId 目标显示器 ID
      * @param surface 新的 Surface（可为 null 以清除）
      */
-    void setVirtualDisplaySurface(int displayId, in Surface surface);
+    void setVirtualDisplaySurface(int displayId, in Surface surface) = 1;
 
     /**
      * 在特权进程中通过反射 DisplayManager 构造函数创建 VirtualDisplay。
@@ -24,17 +24,17 @@ interface IDisplayService {
      * @param flags   DisplayManager flags
      * @return 创建的 displayId，失败返回 -1
      */
-    int createVirtualDisplay(String name, int width, int height, int dpi, in Surface surface, int flags);
+    int createVirtualDisplay(String name, int width, int height, int dpi, in Surface surface, int flags) = 2;
 
     /**
      * 释放指定 displayId 的虚拟显示器。
      */
-    void releaseVirtualDisplay(int displayId);
+    void releaseVirtualDisplay(int displayId) = 3;
 
     /**
      * 注入输入事件。
      */
-    boolean injectInputEvent(in InputEvent event, int mode);
+    boolean injectInputEvent(in InputEvent event, int mode) = 4;
 
     /**
      * 在特权进程内部构造并注入 KeyEvent，并指定目标 displayId。
@@ -46,7 +46,7 @@ interface IDisplayService {
      * @param displayId   目标屏幕 ID
      * @param mode        注入模式（0=ASYNC）
      */
-    boolean injectKeyEvent(int action, int keyCode, int repeat, int metaState, int displayId, int mode);
+    boolean injectKeyEvent(int action, int keyCode, int repeat, int metaState, int displayId, int mode) = 5;
 
     /**
      * 在特权进程内对任意 InputEvent（含 MotionEvent）设置 displayId 后注入。
@@ -56,12 +56,12 @@ interface IDisplayService {
      * @param displayId 目标屏幕 ID
      * @param mode      注入模式（0=ASYNC）
      */
-    boolean injectInputEventWithDisplayId(in InputEvent event, int displayId, int mode);
+    boolean injectInputEventWithDisplayId(in InputEvent event, int displayId, int mode) = 6;
 
     /**
      * 在特权进程中启动 Activity。
      */
-    int startActivity(in Intent intent, in Bundle options);
+    int startActivity(in Intent intent, in Bundle options) = 7;
 
     /**
      * Shizuku UserService 销毁事务。事务号须与 Shizuku 约定一致。
@@ -72,12 +72,12 @@ interface IDisplayService {
      * 获取当前 UserService 实例管理的所有 displayId 列表。
      * 用于区分"孤儿显示器"（系统中存在但本 service 实例不持有句柄）。
      */
-    int[] getActiveDisplayIds();
+    int[] getActiveDisplayIds() = 8;
 
 
 
     /**
      * 重新调整指定虚拟显示器的物理尺寸和 DPI。
      */
-    void resizeVirtualDisplay(int displayId, int width, int height, int dpi);
+    void resizeVirtualDisplay(int displayId, int width, int height, int dpi) = 9;
 }
