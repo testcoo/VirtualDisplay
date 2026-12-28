@@ -64,9 +64,9 @@ interface IDisplayService {
     int startActivity(in Intent intent, in Bundle options);
 
     /**
-     * 销毁服务自身（可选，用于清理）。
+     * Shizuku UserService 销毁事务。事务号须与 Shizuku 约定一致。
      */
-    void destroy();
+    void destroy() = 16777114;
 
     /**
      * 获取当前 UserService 实例管理的所有 displayId 列表。
