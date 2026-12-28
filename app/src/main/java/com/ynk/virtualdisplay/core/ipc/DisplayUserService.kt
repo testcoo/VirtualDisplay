@@ -305,7 +305,8 @@ class DisplayUserService @Keep constructor(private val context: Context) : IDisp
         activeDisplays.clear()
         knownDisplays.clear()
         
-        Log.i(TAG, "DisplayUserService cleanup complete.")
+        Log.i(TAG, "DisplayUserService cleanup complete; exiting service process.")
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     private fun registerDisplay(
