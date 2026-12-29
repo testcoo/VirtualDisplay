@@ -31,9 +31,25 @@ class ShizukuServiceBinder(private val context: Context) {
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             Log.d(TAG, "[DIAGNOSTIC] onServiceConnected: $name")
-            binder?.linkToDeath({
-                Log.e(TAG, "[DIAGNOSTIC] Shizuku service binder died! Privilege process probably crashed or exited.")
-            }, 0)
+            if (binder == null) {
+                _service.value = null
+                _connectionStatus.value = ConnectionStatus.DISCONNECTED
+                return
+            }
+            try {
+                binder.linkToDeath({
+                    Log.e(TAG, "[DIAGNOSTIC] Shizuku service binder died! Privilege process probably crashed or exited.")
+                    if (_service.value?.asBinder() === binder) {
+                        _service.value = null
+                        _connectionStatus.value = ConnectionStatus.DISCONNECTED
+                    }
+                }, 0)
+            } catch (e: android.os.RemoteException) {
+                Log.e(TAG, "Shizuku service binder died before it could be linked", e)
+                _service.value = null
+                _connectionStatus.value = ConnectionStatus.DISCONNECTED
+                return
+            }
             _service.value = IDisplayService.Stub.asInterface(binder)
             _connectionStatus.value = ConnectionStatus.CONNECTED
         }
@@ -74,11 +90,11 @@ class ShizukuServiceBinder(private val context: Context) {
         }
     }
 
-    fun unbind() {
+    fun unbind(remove: Boolean = false) {
         val args = userServiceArgs ?: return
         Log.d(TAG, "Unbinding Shizuku user service...")
         try {
-            Shizuku.unbindUserService(args, serviceConnection, false)
+            Shizuku.unbindUserService(args, serviceConnection, remove)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to unbind service", e)
         }

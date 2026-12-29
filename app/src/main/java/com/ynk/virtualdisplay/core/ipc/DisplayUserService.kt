@@ -168,44 +168,45 @@ class DisplayUserService @Keep constructor(private val context: Context) : IDisp
 
     override fun releaseVirtualDisplay(displayId: Int) {
         Log.d(TAG, "releaseVirtualDisplay: displayId=$displayId")
+        val vd = activeDisplays[displayId]
+        val record = knownDisplays[displayId]
+        if (vd == null) {
+            record?.apply {
+                isOrphan = true
+                lastSeenAtMs = System.currentTimeMillis()
+            }
+            throw IllegalStateException(
+                "Virtual display $displayId is orphaned; its release token is no longer available"
+            )
+        }
+
+        try {
+            vd.surface = null
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to detach surface before releasing display $displayId", e)
+        }
+
+        try {
+            vd.release()
+        } catch (e: Exception) {
+            Log.e(TAG, "releaseVirtualDisplay failed for active handle: displayId=$displayId", e)
+            throw e
+        }
+
+        activeDisplays.remove(displayId, vd)
         activeSurfaces.remove(displayId)
-        val vd = activeDisplays.remove(displayId)
-        val record = knownDisplays.remove(displayId)
+        if (record != null) {
+            knownDisplays.remove(displayId, record)
+        } else {
+            knownDisplays.remove(displayId)
+        }
         try {
             record?.imageReader?.close()
             record?.handlerThread?.quitSafely()
         } catch (e: Exception) {
-            Log.e(TAG, "Error releasing ImageReader/HandlerThread", e)
+            Log.e(TAG, "Error releasing image resources for display $displayId", e)
         }
-        if (vd != null) {
-            try {
-                vd.surface = null
-            } catch (_: Exception) {
-            }
-            try {
-                vd.release()
-                Log.d(TAG, "Display $displayId released successfully")
-            } catch (e: Exception) {
-                Log.e(TAG, "releaseVirtualDisplay failed for active handle: displayId=$displayId", e)
-                knownDisplays[displayId]?.isOrphan = true
-                knownDisplays[displayId]?.lastSeenAtMs = System.currentTimeMillis()
-            }
-        } else {
-            val known = knownDisplays[displayId]
-            if (known == null) {
-                Log.w(TAG, "releaseVirtualDisplay: Display $displayId not found in registry")
-                return
-            }
-            val released = bestEffortReleaseOrphan(displayId)
-            if (released) {
-                knownDisplays.remove(displayId)
-                Log.d(TAG, "releaseVirtualDisplay: orphan display $displayId released by fallback path")
-            } else {
-                known.isOrphan = true
-                known.lastSeenAtMs = System.currentTimeMillis()
-                Log.w(TAG, "releaseVirtualDisplay: orphan display $displayId cannot be released without recoverable handle")
-            }
-        }
+        Log.d(TAG, "releaseVirtualDisplay succeeded for displayId=$displayId")
     }
 
     override fun injectInputEvent(event: InputEvent, mode: Int): Boolean {
@@ -305,9 +306,8 @@ class DisplayUserService @Keep constructor(private val context: Context) : IDisp
         activeDisplays.clear()
         knownDisplays.clear()
         
-        Log.i(TAG, "Service process exiting.")
+        Log.i(TAG, "DisplayUserService cleanup complete; exiting service process.")
         android.os.Process.killProcess(android.os.Process.myPid())
-        java.lang.System.exit(0)
     }
 
     private fun registerDisplay(
@@ -390,32 +390,6 @@ class DisplayUserService @Keep constructor(private val context: Context) : IDisp
     private fun isLikelyManagedDisplay(display: Display): Boolean {
         val displayName = display.name ?: return false
         return KNOWN_MANAGED_NAME_PREFIXES.any { displayName.startsWith(it) }
-    }
-
-    private fun bestEffortReleaseOrphan(displayId: Int): Boolean {
-        return runCatching {
-            val manager = ServiceManager.getDisplayManager()
-            val candidates = manager.javaClass.methods.filter { method ->
-                val params = method.parameterTypes
-                val isIntOnly = params.size == 1 &&
-                    (params[0] == Int::class.javaPrimitiveType || params[0] == Int::class.java)
-                val name = method.name.lowercase()
-                isIntOnly && (name.contains("release") || name.contains("remove"))
-            }
-            for (method in candidates) {
-                try {
-                    method.isAccessible = true
-                    method.invoke(manager, displayId)
-                    Log.w(TAG, "bestEffortReleaseOrphan succeeded via reflection method=${method.name}, displayId=$displayId")
-                    return true
-                } catch (_: Exception) {
-                }
-            }
-            false
-        }.getOrElse {
-            Log.e(TAG, "bestEffortReleaseOrphan failed", it)
-            false
-        }
     }
 
     private fun startDiagnosticThread() {

@@ -200,6 +200,8 @@ class ShizukuDisplayRepository(private val context: Context) : IDisplayRepositor
             displayService?.destroy()
         } catch (e: Exception) {
             Log.e(TAG, "Failed to destroy service", e)
+        } finally {
+            binder.unbind(remove = true)
         }
     }
 
